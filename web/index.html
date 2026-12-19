@@ -1,0 +1,389 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KG-HMAR 可信知识图谱多跳推理与幻觉抑制系统</title>
+  <style>
+    :root {
+      --navy: #1b365d;
+      --blue: #2e6db4;
+      --teal: #1f8a70;
+      --amber: #d97706;
+      --red: #c0392b;
+      --bg: #f4f7fa;
+      --card: #ffffff;
+      --border: #dce4ee;
+      --text: #1f2937;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    header {
+      background: linear-gradient(120deg, var(--navy), #254e82);
+      color: #fff;
+      padding: 20px 28px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 20px; font-weight: 700; }
+    header p { margin: 4px 0 0; font-size: 13px; opacity: 0.88; }
+    .badge-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      background: rgba(255,255,255,0.16);
+      border: 1px solid rgba(255,255,255,0.28);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+    }
+    main {
+      max-width: 1280px;
+      margin: 20px auto;
+      padding: 0 18px 40px;
+      display: grid;
+      grid-template-columns: 390px 1fr;
+      gap: 18px;
+    }
+    @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      box-shadow: 0 2px 6px rgba(27,54,93,0.05);
+      margin-bottom: 16px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 15px;
+      color: var(--navy);
+      border-left: 4px solid var(--blue);
+      padding-left: 8px;
+    }
+    .preset-btns { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+    .btn {
+      border: none;
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .btn-primary { background: var(--navy); color: #fff; font-weight: 600; width: 100%; padding: 10px; }
+    .btn-primary:hover { background: var(--blue); }
+    .btn-ghost {
+      background: #eff6ff;
+      color: var(--navy);
+      border: 1px solid #bfdbfe;
+      text-align: left;
+    }
+    .btn-ghost:hover { background: #dbeafe; }
+    .symptom-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      max-height: 290px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .sym-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      padding: 5px 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      cursor: pointer;
+      background: #fafcff;
+    }
+    .sym-item.active { background: #dbeafe; border-color: var(--blue); font-weight: 600; }
+    .controls { display: flex; gap: 8px; margin: 10px 0; }
+    select, input[type="text"] {
+      width: 100%;
+      padding: 7px 9px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 13px;
+    }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+    .kpi {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      text-align: center;
+    }
+    .kpi .val { font-size: 20px; font-weight: 700; color: var(--navy); }
+    .kpi .lbl { font-size: 12px; color: var(--muted); }
+    .alert-abstain {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      border-left: 5px solid var(--red);
+      color: #991b1b;
+      padding: 12px 14px;
+      border-radius: 8px;
+      margin-bottom: 14px;
+      font-size: 13.5px;
+    }
+    .alert-ok {
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      border-left: 5px solid var(--teal);
+      color: #065f46;
+      padding: 12px 14px;
+      border-radius: 8px;
+      margin-bottom: 14px;
+      font-size: 13.5px;
+    }
+    .path-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 4px 8px;
+      margin: 4px 6px 4px 0;
+      font-size: 12.5px;
+    }
+    .path-rel { color: var(--blue); font-weight: 600; font-size: 11.5px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { border: 1px solid var(--border); padding: 7px 9px; text-align: left; }
+    th { background: #f1f5f9; color: var(--navy); }
+    .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
+    .tag-supported { background: #d1fae5; color: #065f46; }
+    .tag-unsupported { background: #fef3c7; color: #92400e; }
+    .tag-contradicted { background: #fee2e2; color: #991b1b; }
+    .bar-wrap { background: #e2e8f0; border-radius: 999px; height: 8px; width: 100%; overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--blue); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>KG-HMAR：融合启发式图谱搜索与对比检索增强的可信多跳推理系统</h1>
+      <p>华南农业大学 2026秋《人工智能》期末课程系统演示 · A*/MCTS 多跳路径搜索 + 遗传算法优化 + 小样本特征校准 + 三层幻觉抑制</p>
+    </div>
+    <div class="badge-row" id="kgBadges">
+      <span class="badge">加载图谱元数据中...</span>
+    </div>
+  </header>
+
+  <main>
+    <section>
+      <div class="card">
+        <h2>1. 快捷典型测试病例</h2>
+        <div class="preset-btns" id="presetList"></div>
+      </div>
+
+      <div class="card">
+        <h2>2. 症状输入与推理模式</h2>
+        <div class="controls">
+          <select id="modeSelect">
+            <option value="full">KG-HMAR (完整框架：A*+MCTS+GA+C-RAG)</option>
+            <option value="wo_crag">消融：关闭对比检索与三层护栏 (w/o C-RAG)</option>
+            <option value="wo_ga">消融：关闭遗传算法权重优化 (w/o GA)</option>
+            <option value="astar_only">基线：仅 A* 语义引导多跳搜索</option>
+            <option value="mcts_only">基线：仅 MCTS 蒙特卡洛树搜索</option>
+            <option value="rule_mycin">基线：经典 Rule-MYCIN 规则推理</option>
+          </select>
+        </div>
+        <div style="margin-bottom:8px;">
+          <input type="text" id="injectedClaim" placeholder="可选：注入待核验扩展声明（测试幻觉拦截）" />
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">
+          已选症状：<strong id="selectedCount">0</strong> 项（点击勾选/取消）
+        </div>
+        <div class="symptom-grid" id="symptomGrid"></div>
+        <div style="margin-top:12px;display:flex;gap:8px;">
+          <button class="btn btn-primary" onclick="runInfer()">执行可信多跳推理</button>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="card">
+        <h2>3. 可信辨证结论与三层幻觉护栏</h2>
+        <div id="statusBanner" class="alert-ok">请选择左侧病例或勾选症状，点击“执行可信多跳推理”查看完整多跳证据链与核验结果。</div>
+        <div class="kpi-grid">
+          <div class="kpi"><div class="val" id="kpiSyn">-</div><div class="lbl">首要辨证结论</div></div>
+          <div class="kpi"><div class="val" id="kpiConf">-</div><div class="lbl">校准置信度</div></div>
+          <div class="kpi"><div class="val" id="kpiExp">-</div><div class="lbl">搜索扩展节点</div></div>
+          <div class="kpi"><div class="val" id="kpiLat">-</div><div class="lbl">推理时延 (ms)</div></div>
+        </div>
+        <div id="repairedBox" style="font-size:13.5px;padding:10px 12px;background:#f8fafc;border-radius:6px;border:1px solid var(--border);"></div>
+      </div>
+
+      <div class="card">
+        <h2>4. 多跳知识图谱证据链 (A* + MCTS) 与候选对比重排</h2>
+        <div id="pathsBox" style="margin-bottom:12px;"></div>
+        <table>
+          <thead><tr><th>Top-5 候选证型</th><th>校准后验概率</th><th>可视化置信条</th></tr></thead>
+          <tbody id="rankTable"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>5. 三层声明逐条核验 & 难负例对比分析</h2>
+        <table>
+          <thead><tr><th>声明类别</th><th>输出声明内容</th><th>核验状态</th><th>图谱锚点</th><th>证据分</th></tr></thead>
+          <tbody id="claimTable"></tbody>
+        </table>
+        <div id="negBox" style="margin-top:10px;font-size:12.5px;color:var(--muted);"></div>
+      </div>
+
+      <div class="card">
+        <h2>6. 基准测试集实验总览（500 合成病例 · 混合噪声 5 轮均值）</h2>
+        <table>
+          <thead>
+            <tr><th>方法</th><th>Clean Top-1</th><th>Noisy Top-1</th><th>输出精确率 AnsAcc</th><th>MRR</th><th>ECE ↓</th><th>幻觉率 ↓</th></tr>
+          </thead>
+          <tbody id="expTable"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const selected = new Set();
+    let metaData = null;
+
+    async function init() {
+      const m = await fetch('/api/metadata').then(r => r.json());
+      metaData = m;
+      const s = m.kg_stats;
+      document.getElementById('kgBadges').innerHTML = `
+        <span class="badge">图谱节点 ${s.num_nodes}</span>
+        <span class="badge">有向边 ${s.num_edges}</span>
+        <span class="badge">规则 ${s.num_rules} · 证型 ${s.num_syndromes}</span>
+        <span class="badge">GA τ=${m.weights.tau}</span>
+      `;
+      const pList = document.getElementById('presetList');
+      m.presets.forEach(p => {
+        const b = document.createElement('button');
+        b.className = 'btn btn-ghost';
+        b.textContent = p.title;
+        b.onclick = () => loadPreset(p);
+        pList.appendChild(b);
+      });
+      renderSymptoms(m.symptoms);
+      loadPreset(m.presets[0]);
+
+      try {
+        const exp = await fetch('/api/experiments').then(r => r.json());
+        if (exp.e1_main) {
+          document.getElementById('expTable').innerHTML = exp.e1_main.map(r => `
+            <tr style="${r.mode === 'full' ? 'background:#eff6ff;font-weight:700;' : ''}">
+              <td>${r.method}</td>
+              <td>${(r.clean_top1 * 100).toFixed(1)}%</td>
+              <td>${(r.noisy_top1 * 100).toFixed(1)}%</td>
+              <td>${(r.noisy_ans_acc * 100).toFixed(1)}%</td>
+              <td>${(r.noisy_mrr * 100).toFixed(1)}%</td>
+              <td>${r.noisy_ece.toFixed(4)}</td>
+              <td>${(r.noisy_halluc * 100).toFixed(2)}%</td>
+            </tr>
+          `).join('');
+        }
+      } catch (e) {}
+    }
+
+    function renderSymptoms(list) {
+      const g = document.getElementById('symptomGrid');
+      g.innerHTML = '';
+      list.forEach(sym => {
+        const div = document.createElement('div');
+        div.className = 'sym-item' + (selected.has(sym) ? ' active' : '');
+        div.textContent = sym;
+        div.onclick = () => {
+          if (selected.has(sym)) selected.delete(sym); else selected.add(sym);
+          div.classList.toggle('active');
+          document.getElementById('selectedCount').textContent = selected.size;
+        };
+        g.appendChild(div);
+      });
+      document.getElementById('selectedCount').textContent = selected.size;
+    }
+
+    function loadPreset(p) {
+      selected.clear();
+      p.facts.forEach(f => selected.add(f));
+      document.getElementById('injectedClaim').value = p.injected_claim || '';
+      renderSymptoms(metaData.symptoms);
+      runInfer();
+    }
+
+    async function runInfer() {
+      const facts = Array.from(selected);
+      if (!facts.length) return alert('请至少选择 1 项症状');
+      const res = await fetch('/api/infer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          facts,
+          mode: document.getElementById('modeSelect').value,
+          injected_claim: document.getElementById('injectedClaim').value,
+        })
+      }).then(r => r.json());
+      if (res.error) return alert(res.error);
+
+      const banner = document.getElementById('statusBanner');
+      if (res.abstained) {
+        banner.className = 'alert-abstain';
+        banner.textContent = '⚠ 安全拒答护栏已触发：' + res.abstain_reason;
+      } else {
+        banner.className = 'alert-ok';
+        banner.textContent = '✓ 通过三层事实核验与寒热冲突检测，输出可信多跳辨证结论。';
+      }
+      document.getElementById('kpiSyn').textContent = res.top_syndrome;
+      document.getElementById('kpiConf').textContent = (res.top_confidence * 100).toFixed(1) + '%';
+      document.getElementById('kpiExp').textContent = res.expanded_nodes;
+      document.getElementById('kpiLat').textContent = res.latency_ms.toFixed(2);
+      document.getElementById('repairedBox').textContent = res.repaired_answer || '（未启用自修复生成）';
+
+      const pathsHtml = (res.best_paths || []).map(p =>
+        '<div style="margin-bottom:5px;">' + p.map(e =>
+          `<span class="path-chip">${e.src} <span class="path-rel">─[${e.rel}]→</span> ${e.dst}</span>`
+        ).join('') + '</div>'
+      ).join('') || '<span style="color:var(--muted);">当前模式未生成多跳路径</span>';
+      document.getElementById('pathsBox').innerHTML = pathsHtml;
+
+      document.getElementById('rankTable').innerHTML = res.ranked.map(r => `
+        <tr>
+          <td>${r.syndrome}</td>
+          <td>${(r.score * 100).toFixed(2)}%</td>
+          <td style="width:48%;"><div class="bar-wrap"><div class="bar-fill" style="width:${(r.score * 100).toFixed(1)}%"></div></div></td>
+        </tr>
+      `).join('');
+
+      const tagMap = {
+        supported: ['tag-supported', '已核验支持'],
+        unsupported: ['tag-unsupported', '无图谱锚点/已拦截'],
+        contradicted: ['tag-contradicted', '寒热矛盾冲突']
+      };
+      document.getElementById('claimTable').innerHTML = (res.claims || []).map(c => {
+        const [cls, lbl] = tagMap[c.status] || ['tag-unsupported', c.status];
+        return `<tr>
+          <td>${c.type}</td><td>${c.text}</td>
+          <td><span class="tag ${cls}">${lbl}</span></td>
+          <td>${c.anchor}</td><td>${c.score}</td>
+        </tr>`;
+      }).join('');
+
+      const negs = (res.hard_negatives || []).map(n => `${n.type}：${n.syndrome}（基础分 ${n.base_score}，重叠症状 ${n.symptom_overlap}）`).join('；');
+      document.getElementById('negBox').textContent = negs ? '对比重排难负例：' + negs : '';
+    }
+
+    init();
+  </script>
+</body>
+</html>
