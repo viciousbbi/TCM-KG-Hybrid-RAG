@@ -31,7 +31,7 @@ PAPER_TITLE_EN = (
     'and Contrastive Retrieval-Augmented Generation'
 )
 OUT_DOCX = ROOT / f'202414510225_许婧言_{PAPER_TITLE}.docx'
-GITHUB_URL = 'https://github.com/engx0503-del/TCM-KG-Hybrid-RAG'
+GITHUB_URL = 'https://github.com/viciousbbi/TCM-KG-Hybrid-RAG'
 TARGET_JOURNAL = '模式识别与人工智能'
 
 NAVY = RGBColor(0x1B, 0x36, 0x5D)
@@ -1021,7 +1021,7 @@ def add_section_5_6_and_refs(doc: docx.Document, data: dict) -> None:
     add_h2(doc, '5.1 实践中遇到的核心问题及解决办法')
     add_body_paragraph(
         doc,
-        '在系统研发与多轮评测调优过程中，团队先后遇到并解决了三项关键工程与算法难题：',
+        '在系统研发与多轮评测调优过程中，笔者先后遇到并解决了三项关键工程与算法难题：',
         space_after=2.0,
     )
     add_body_paragraph(
