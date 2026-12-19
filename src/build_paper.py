@@ -326,6 +326,7 @@ def add_styled_table(
         p.paragraph_format.space_before = Pt(0)
         p.paragraph_format.space_after = Pt(0)
         p.paragraph_format.line_spacing = 1.1
+        p.paragraph_format.keep_with_next = True
         r = p.add_run(h_text)
         set_run_font(r, east_asia='黑体', ascii_font='Times New Roman', size_pt=font_size_pt, bold=True, color=RGBColor(0xFF, 0xFF, 0xFF))
 
@@ -355,6 +356,61 @@ def add_styled_table(
                 bold=is_hl,
                 color=NAVY if is_hl else DARK_TEXT,
             )
+
+    p_sp = doc.add_paragraph()
+    p_sp.paragraph_format.space_before = Pt(0)
+    p_sp.paragraph_format.space_after = Pt(4)
+
+
+def add_algorithm_box(doc: docx.Document, title: str, lines: Sequence[str]) -> None:
+    """绘制符合学术期刊规范的三线式算法伪代码框。"""
+    tbl = doc.add_table(rows=2, cols=1)
+    tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    tbl.autofit = False
+    tblPr = tbl._tbl.tblPr
+    tblPr.append(parse_xml(
+        f'<w:tblBorders {nsdecls("w")}>'
+        '<w:top w:val="single" w:sz="12" w:space="0" w:color="1B365D"/>'
+        '<w:bottom w:val="single" w:sz="12" w:space="0" w:color="1B365D"/>'
+        '<w:insideH w:val="single" w:sz="6" w:space="0" w:color="1B365D"/>'
+        '<w:left w:val="none"/><w:right w:val="none"/><w:insideV w:val="none"/>'
+        '</w:tblBorders>'
+    ))
+
+    # Row 0: title bar
+    c0 = tbl.rows[0].cells[0]
+    c0.width = Cm(14.6)
+    c0._tc.get_or_add_tcPr().append(parse_xml(f'<w:shd {nsdecls("w")} w:val="clear" w:color="auto" w:fill="EEF3F9"/>'))
+    c0._tc.get_or_add_tcPr().append(parse_xml(
+        f'<w:tcMar {nsdecls("w")}><w:top w:w="65" w:type="dxa"/><w:bottom w:w="65" w:type="dxa"/>'
+        '<w:left w:w="110" w:type="dxa"/><w:right w:w="110" w:type="dxa"/></w:tcMar>'
+    ))
+    tbl.rows[0]._tr.get_or_add_trPr().append(parse_xml(f'<w:cantSplit {nsdecls("w")}/>'))
+    p0 = c0.paragraphs[0]
+    p0.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    p0.paragraph_format.space_before = Pt(0)
+    p0.paragraph_format.space_after = Pt(0)
+    p0.paragraph_format.keep_with_next = True
+    r0 = p0.add_run(title)
+    set_run_font(r0, east_asia='黑体', ascii_font='Times New Roman', size_pt=9.5, bold=True, color=NAVY)
+
+    # Row 1: pseudocode body
+    c1 = tbl.rows[1].cells[0]
+    c1.width = Cm(14.6)
+    c1._tc.get_or_add_tcPr().append(parse_xml(f'<w:shd {nsdecls("w")} w:val="clear" w:color="auto" w:fill="FAFBFD"/>'))
+    c1._tc.get_or_add_tcPr().append(parse_xml(
+        f'<w:tcMar {nsdecls("w")}><w:top w:w="70" w:type="dxa"/><w:bottom w:w="70" w:type="dxa"/>'
+        '<w:left w:w="120" w:type="dxa"/><w:right w:w="110" w:type="dxa"/></w:tcMar>'
+    ))
+    tbl.rows[1]._tr.get_or_add_trPr().append(parse_xml(f'<w:cantSplit {nsdecls("w")}/>'))
+    for i, ln in enumerate(lines):
+        pl = c1.paragraphs[0] if i == 0 else c1.add_paragraph()
+        pl.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        pl.paragraph_format.space_before = Pt(0)
+        pl.paragraph_format.space_after = Pt(1.5)
+        pl.paragraph_format.line_spacing = 1.18
+        rl = pl.add_run(ln)
+        set_run_font(rl, east_asia='宋体', ascii_font='Consolas', size_pt=8.5, bold=ln.startswith(('输入:', '输出:')), color=DARK_TEXT)
 
     p_sp = doc.add_paragraph()
     p_sp.paragraph_format.space_before = Pt(0)
@@ -754,6 +810,28 @@ def add_section_3(doc: docx.Document, data: dict) -> None:
         '系统主动触发安全拒答（Abstention），提示人工复核而非盲目给出高风险方剂建议。'
     )
 
+    add_algorithm_box(
+        doc,
+        '算法 1  KG-HMAR 混合多跳搜索、校准融合与三层声明核验流程',
+        [
+            '输入: 患者主诉症状集 S，异构知识图谱 G=(V,E,W)，GA 最优参数 (w*, τ*)，待核验扩展声明集 C_ext',
+            '输出: 校准后证型排序 P_cal，多跳证据链 E_top，安全核验声明集 C_verified，拒答标志 abstained',
+            ' 1:  S_std ← NormalizeAndMap(S, G)                                 // 症状规范化与强度加权映射',
+            ' 2:  s_A*, P_A*  ← SemanticGuidedAStar_NoisyOR(S_std, G)           // 语义启发式 A* 搜索与路径聚合',
+            ' 3:  s_MCTS, P_M ← UCB1_MCTS_Explore(S_std, G, N_sim=80)           // UCB1 蒙特卡洛树探索',
+            ' 4:  s_Proto     ← FewShotPrototypeCalibrator(S_std)               // 图谱先验正则化小样本原型得分',
+            ' 5:  s_Bayes, s_Sem ← NaiveBayesPosterior(S_std), GraphSemanticSim(S_std, G)',
+            ' 6:  对每路信号 s_k 执行单案例 Min-Max 归一化得 s̃_k，按 Eq.(4) 计算校准后验 P_cal = Softmax(Σ w_k* s̃_k / τ*)',
+            ' 7:  y_top ← argmax_y P_cal(y)；构造正三元组 d+ 与三类困难负样本 N_hard，执行 InfoNCE 重排得 E_top',
+            ' 8:  conflict ← DetectColdHeatConflict(S_std, G)                   // 寒热互斥极性冲突强度检测',
+            ' 9:  if conflict == True or P_cal(y_top) < θ_conf or Margin(P_cal) < θ_m then',
+            '10:      abstained ← True；输出冲突/低置信安全拒答告警，阻断自动处方推荐',
+            '11:  for each claim c in (GenerateClaims(y_top, E_top) ∪ C_ext) do',
+            '12:      验证图谱实体锚定(c, E_top) 与语义支持度 score(c)；若无锚点或低于阈值则标为 unsupported 拦截',
+            '13:  return (P_cal, E_top, C_verified, abstained)',
+        ],
+    )
+
     add_h2(doc, '3.5 前后端一体化交互原型系统实现')
     add_body_paragraph(
         doc,
@@ -762,6 +840,14 @@ def add_section_3(doc: docx.Document, data: dict) -> None:
         'POST /api/infer（实时单案例多跳推理、扰动/寒热冲突测试、自定义声明幻觉核验）以及 GET /api/experiments（全量 E1~E5 实验基准数据可视化）。'
         '前端内置“典型脾胃虚寒”“胃阴不足+噪声”“寒热错杂对抗样本”等一键预设用例，实时渲染五路融合得分雷达/柱状对比、Top-3 多跳推理路径、'
         'C-RAG 对比重排证据列表与逐条声明的绿色（supported）/红色（unsupported）核验标签，确保推理全过程透明可审计。'
+        '图 6 展示了该前后端系统的两个代表性运行画面：左图为典型脾胃虚寒证的实时多跳推理与人工注入虚假声明拦截效果，'
+        '右图为寒热错杂对抗样本触发三层安全护栏主动拒答的实时告警界面。'
+    )
+    add_figure(
+        doc,
+        FIGURES_DIR / 'fig6_web_system.png',
+        '图 6  KG-HMAR 前后端交互式可信辨证原型系统真实运行界面（(a) 虚假声明拦截；(b) 寒热冲突安全拒答）',
+        width_cm=14.4,
     )
 
 
@@ -1050,15 +1136,31 @@ def add_section_5_6_and_refs(doc: docx.Document, data: dict) -> None:
     )
 
     add_h1(doc, '六、结论')
+    add_h2(doc, '6.1 算法实践全程回顾')
     add_body_paragraph(
         doc,
-        '本文面向高风险真实场景下的知识图谱多跳推理可信性难题，将《人工智能》课程中的符号逻辑、启发式搜索、演化计算、概率校准与检索增强等核心范式贯通为统一的混合推理框架 KG-HMAR，并完成了从领域知识图谱构建、算法研发、多级压力评测到前后端 Web 系统落地的全链路闭环。'
-        '在 500 例严格无泄漏分层病历数据集上的系统实验证明：'
-        '（1）语义引导 A* 与 UCB1-MCTS 双引擎在削减 40.4% 搜索节点扩展的同时，保障了噪声场景下的多跳证据高覆盖；'
+        '本文面向高风险真实场景下的知识图谱多跳推理可信性难题，将《人工智能》课程中的符号逻辑、启发式搜索、演化计算、概率校准与检索增强等核心范式贯通为统一的混合推理框架 KG-HMAR，'
+        '完成了从 159 节点领域知识图谱构建、双引擎搜索与对比重排算法研发、E1~E5 多级压力评测到前后端 Web 交互系统落地的全链路闭环。'
+        '在 500 例严格无泄漏分层病历数据集上的实测结果表明：'
+        '（1）语义引导 A* 与 UCB1-MCTS 双引擎在削减 40.4% 搜索节点扩展的同时，保障了噪声场景下的多跳证据高覆盖，端到端单次推理延迟仅为 7.63 ms；'
         '（2）小样本原型校准与遗传算法多目标联合优化将混合噪预期校准误差（ECE）降至 0.0764（较 MYCIN 规则系统下降 81.1%），并在 1-shot 极小样本条件下取得 89.88% 的作答准确率；'
-        '（3）含三类困难负样本的对比式检索增强（C-RAG）与三层声明核验护栏将混合噪幻觉率压低至 10.41%、高噪困难幻觉率压低至 20.00%，在 L4 极限复合扰动与寒热错杂对抗样本中实现了精准的风险阻断；'
-        '（4）整套系统单次推理延迟仅为 7.63 ms，已构建可交互前后端原型并完整开源。'
-        '本研究为构建“可解释、可校准、可拦截、低延迟”的下一代可信领域智能系统提供了完整的理论方法与工程范本。'
+        '（3）含三类困难负样本的对比式检索增强（C-RAG）与三层声明核验护栏将混合噪幻觉率压低至 10.41%、高噪困难幻觉率压低至 20.00%，在 L4 极限复合扰动与寒热错杂对抗样本中实现了精准的风险阻断。'
+    )
+    add_h2(doc, '6.2 提炼收获')
+    add_body_paragraph(
+        doc,
+        '本次研究与工程实践带来三方面核心体会：'
+        '第一，深刻理解了混合智能中“机制互补”而非“模块堆砌”的设计原则——搜索模块解决结构化多跳路径发现，原型与贝叶斯解决小样本统计泛化，遗传算法解决多源尺度与温度校准，对比检索与安全护栏守住输出可信底线，消融实验（E2）证明任一模块缺失都会引发显著性能或安全退化；'
+        '第二，建立了面向真实产业落地的“抗泄漏评测 + 压力扫描 + 安全拒答”工程思维，认识到高风险 AI 系统的核心指标绝不只是静态 Top-1，更包括低 ECE 校准度、低幻觉率与面对冲突时主动拒答的能力；'
+        '第三，打通了从数学建模、可复现实验脚本、科研绘图到前后端 Web 系统与自动化演示的全栈交付能力。'
+    )
+    add_h2(doc, '6.3 存在的不足与局限性')
+    add_body_paragraph(
+        doc,
+        '尽管 KG-HMAR 在当前基准上取得了全面领先，但仍存在三项局限有待后续攻克：'
+        '（1）当前知识图谱聚焦于中医脾胃病 10 类典型证型，跨脏腑兼夹证（如肝脾不和兼心肾不交）的多标签联合辨证尚未全面覆盖；'
+        '（2）评测样本基于受控临床表型分布与多级噪声仿真构建，未来需进一步接入脱敏真实医院电子病历开展前瞻性外部队列验证；'
+        '（3）对比检索编码器目前采用轻量级领域词袋与 N-gram 混合语义表示以确保毫秒级 CPU 实时性，后续可蒸馏接入领域大语言模型语义向量以进一步增强口语化自由文本理解能力。'
     )
 
     # References (GB/T 7714)
@@ -1095,8 +1197,8 @@ def add_section_5_6_and_refs(doc: docx.Document, data: dict) -> None:
         doc,
         f'本项目全部核心算法代码（图谱构建、A*/MCTS 搜索、GA 多目标优化、小样本原型校准、C-RAG 对比重排与三层核验）、'
         f'自动化评测脚本（E1~E5 全量实验及图表生成）以及 Flask 前后端交互式系统均已整理并开源至 GitHub 仓库：'
-        f'{GITHUB_URL} 。克隆仓库后，执行 python src/experiments.py 即可在 3 分钟内完整复现本文表 1 至表 6 及图 1 至图 5 的全部实验结果；'
-        f'执行 python web_app.py 后在浏览器访问 http://127.0.0.1:5000 即可体验交互式多跳推理与幻觉核验工作台。',
+        f'{GITHUB_URL} 。克隆仓库后，执行 python src/experiments.py 即可在 3 分钟内完整复现本文表 1 至表 6 及图 1 至图 6 的全部实验结果与系统界面；'
+        f'执行 python web_app.py 后在浏览器访问 http://127.0.0.1:5050 即可体验交互式多跳推理与幻觉核验工作台。',
         first_line_indent_cm=0.74,
         space_after=2.0,
         size_pt=9.5,
